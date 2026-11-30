@@ -6684,7 +6684,8 @@ applyS13();
 .circ14 video{opacity:0;transition:opacity .2s}.circ14 video.on{opacity:1}
 .circ14 .circ-d{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:99px;background:rgba(0,0,0,.45);color:#fff}
 .circ14 .circ-s{position:absolute;right:12%;top:12%;font-size:13px;padding:3px 6px;border-radius:99px;background:rgba(0,0,0,.45)}
-.circ-bub .b-meta{position:absolute;right:6px;bottom:-2px;padding:2px 7px;border-radius:99px;background:rgba(0,0,0,.45);color:#fff}
+.circ-bub .b-meta{position:absolute;right:6px;bottom:-2px;padding:2px 7px;border-radius:99px;background:rgba(0,0,0,.45);color:#fff;font-size:11px!important;line-height:1.3;float:none;margin:0;display:flex;gap:3px;align-items:center}
+.circ-bub .b-meta svg{width:15px!important;height:11px!important}
 #circ14{position:fixed;inset:0;z-index:60;background:rgba(4,6,10,.93);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;color:#fff;padding:20px}
 #circ14 .cr-ring{position:relative;width:min(76vw,320px);height:min(76vw,320px)}
 #circ14 .cr-ring video{position:absolute;inset:8px;width:calc(100% - 16px);height:calc(100% - 16px);border-radius:50%;object-fit:cover;transform:scaleX(-1);background:#111}
@@ -7368,6 +7369,7 @@ function syncVoice14(){
 const _rm14 = renderMessages;
 renderMessages = function(sb){
   (state.msgs||[]).forEach(m=>{ if(m.type==='gift') ensureCN(m); });
+  const box0 = $('#msgs'), stick = box0 && box0.scrollHeight - box0.scrollTop - box0.clientHeight < 140;
   _rm14(sb);
   const box = $('#msgs'); if(!box) return;
   box.querySelectorAll('.msg-row[data-mid]').forEach(row=>{
@@ -7397,6 +7399,7 @@ renderMessages = function(sb){
     }
   });
   syncVoice14(); renderPin14();
+  if(sb || stick){ box.scrollTop = box.scrollHeight; box.querySelectorAll('.circ14 img').forEach(i=>{ if(!i.complete) i.addEventListener('load', ()=>{ box.scrollTop = box.scrollHeight; }, { once:true }); }); }
 };
 
 /* ---------- 6. Точки входа: настройки, профиль ---------- */
