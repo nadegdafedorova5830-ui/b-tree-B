@@ -1,0 +1,333 @@
+rules_version = '2';
+
+// B-Tree-B — правила Firestore (проект messenger-bankov), версия 4.0 (v15 приложения).
+// Главное: каждый меняет только своё. Звёзды нельзя «нарисовать» себе:
+// баланс растёт только ежедневным бонусом, бонусом Premium, продажей на маркете
+// или от админа @Bankov; тратить можно только вместе с покупкой, которую правила проверяют.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- общие функции ----------
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    // @Bankov (владелец приложения) — по uid, а не по нику: ник может поменять кто угодно
+    function isAdmin() { return signedIn() && request.auth.uid == 'EFNpBBazbpMKa2vyXAAN6bM1QdJ3'; }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function onlyChanged(keys) { return changed().hasOnly(keys); }
+    function userDoc(uid) { return /databases/$(database)/documents/users/$(uid); }
+    function chatDoc(id) { return /databases/$(database)/documents/chats/$(id); }
+    function giftDoc(id) { return /databases/$(database)/documents/gifts/$(id); }
+    function starsOf(d) { return d.get('stars', 0) == null ? 0 : d.get('stars', 0); }
+    function nowMs() { return request.time.toMillis(); }
+    function maxOf(a, b) { return a > b ? a : b; }
+    function mapDiff(after, before) { return after.diff(before).affectedKeys(); }
+
+    // Каталог подарков: цена каждого подарка (как в приложении)
+    function giftPrices() {
+      return {
+        'rose': 25, 'bear': 50, 'cake': 75, 'rocket': 100, 'stella': 150, 'ring': 200, 'crown': 250, 'diamond': 500,
+        'nft_frog': 150, 'nft_cat': 150, 'nft_duck': 150, 'nft_pizza': 150, 'nft_ghost': 150, 'nft_cactus': 150,
+        'nft_fox': 400, 'nft_panda': 400, 'nft_octo': 400, 'nft_alien': 400, 'nft_robot': 400, 'nft_wolf': 400,
+        'nft_unicorn': 900, 'nft_skull': 900, 'nft_tiger': 900, 'nft_shark': 900, 'nft_rocketn': 900,
+        'nft_lion': 2000, 'nft_dragon': 2000, 'nft_phoenix': 2000, 'nft_crownn': 2000,
+        'nft_diamn': 5000, 'nft_bankov': 5000, 'nft_galaxy': 5000
+      };
+    }
+    // Цена улучшения обычного подарка в коллекционный
+    function upgradeCost() {
+      return { 'rose': 50, 'bear': 50, 'cake': 50, 'rocket': 60, 'stella': 90, 'ring': 120, 'crown': 150, 'diamond': 300 };
+    }
+    // Тарифы Premium: [цена, дней, есть ли ежемесячный бонус]
+    function plans() {
+      return { 'week': [200, 7, false], 'month': [600, 30, true], 'year': [1200, 365, true] };
+    }
+    function DAY() { return 86400000; }
+    function BONUS_STEP() { return 2628000000; } // 365/12 дней
+    function DAILY_BONUS() { return 50; }
+    function MINT_COST() { return 50; }
+
+    // ---------- пользователи ----------
+    // Поля, которые владелец не может менять свободно
+    function protectedKeys() {
+      return ['stars', 'lastBonus', 'premium', 'premiumUntil', 'premiumPlan', 'premiumBonusNext',
+              'premiumBonusUntil', 'premiumSince', 'lastPurchase', 'lastSale'];
+    }
+    function protChanged() { return changed().intersection(protectedKeys().toSet()); }
+    function newStars() { return request.resource.data.get('stars', 0); }
+
+    function reservedNameOk() {
+      // ник @bankov может носить только сам Bankov (по нему приложение выдаёт значок «ВЛД» и админку)
+      return request.resource.data.get('usernameLower', '') != 'bankov' || isAdmin();
+    }
+
+    // трата: звёзды только уменьшаются (саму покупку проверяют правила подарков)
+    function spend() {
+      return protChanged().hasOnly(['stars', 'lastPurchase'])
+        && newStars() is int && newStars() >= 0 && newStars() <= starsOf(resource.data);
+    }
+    // ежедневный бонус: +50 не чаще раза в 20 часов, время ставит сервер
+    function dailyBonus() {
+      let last = resource.data.get('lastBonus', null);
+      return protChanged().hasOnly(['stars', 'lastBonus'])
+        && request.resource.data.lastBonus == request.time
+        && (last == null || request.time > last + duration.value(20, 'h'))
+        && newStars() == starsOf(resource.data) + DAILY_BONUS();
+    }
+    // бонус Premium: один шаг за запись, 200–400 ⭐, раз в ~месяц, пока действует оплаченный период
+    function premiumBonus() {
+      let o = resource.data;
+      let next = o.get('premiumBonusNext', 0);
+      return protChanged().hasOnly(['stars', 'premiumBonusNext'])
+        && next is number && next > 0 && next <= nowMs() && next < o.get('premiumBonusUntil', 0)
+        && request.resource.data.premiumBonusNext == next + BONUS_STEP()
+        && newStars() >= starsOf(o) + 200 && newStars() <= starsOf(o) + 400;
+    }
+    // покупка тарифа Premium
+    function buyPlan() {
+      let o = resource.data;
+      let d = request.resource.data;
+      let pl = plans()[d.premiumPlan];
+      let base = maxOf(nowMs(), o.get('premiumUntil', 0));
+      let bonusBase = maxOf(nowMs(), o.get('premiumBonusUntil', 0));
+      return protChanged().hasOnly(['stars', 'premium', 'premiumPlan', 'premiumUntil', 'premiumBonusNext', 'premiumBonusUntil'])
+        && d.premiumPlan in plans()
+        && d.premium == true
+        && !(o.get('premium', false) == true && o.get('premiumUntil', null) == null)
+        && newStars() == starsOf(o) - pl[0] && newStars() >= 0
+        && d.premiumUntil is number
+        && d.premiumUntil > o.get('premiumUntil', 0)
+        && d.premiumUntil <= base + pl[1] * DAY() + DAY()
+        && (pl[2]
+              ? ((!('premiumBonusUntil' in changed()) || d.premiumBonusUntil <= bonusBase + pl[1] * DAY() + DAY())
+                 && (!('premiumBonusNext' in changed()) || (d.premiumBonusNext >= nowMs() - DAY() && d.premiumBonusNext <= nowMs() + DAY())))
+              : !changed().hasAny(['premiumBonusNext', 'premiumBonusUntil']));
+    }
+    // окончание подписки
+    function premiumEnd() {
+      return protChanged().hasOnly(['premium']) && request.resource.data.premium == false;
+    }
+    function ownUserUpdate() {
+      return reservedNameOk()
+        && (protChanged().size() == 0 || spend() || dailyBonus() || premiumBonus() || buyPlan() || premiumEnd());
+    }
+    // продажа на маркете: покупатель зачисляет продавцу ровно цену лота в той же транзакции
+    function saleCredit(uid) {
+      let gid = request.resource.data.lastSale;
+      let before = get(giftDoc(gid)).data;
+      let after = getAfter(giftDoc(gid)).data;
+      return onlyChanged(['stars', 'lastSale'])
+        && before.forSale == true && before.to == uid
+        && after.to == me() && after.from == uid && after.forSale == false
+        && newStars() == starsOf(resource.data) + before.salePrice;
+    }
+    function validNewUser() {
+      let d = request.resource.data;
+      return d.get('premium', false) == false && d.get('lastBonus', null) == null
+        && !d.keys().hasAny(['premiumUntil', 'premiumPlan', 'premiumBonusNext', 'premiumBonusUntil',
+                             'premiumSince', 'lastPurchase', 'lastSale']);
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow create: if signedIn() && me() == uid && reservedNameOk() && validNewUser()
+                    && request.resource.data.get('stars', 0) is int
+                    && request.resource.data.get('stars', 0) <= 100;
+      allow update: if isAdmin()
+                    || (signedIn() && me() == uid && ownUserUpdate())
+                    || (signedIn() && me() != uid && saleCredit(uid));
+      allow delete: if isAdmin() || (signedIn() && me() == uid);
+    }
+
+    // ---------- подарки, NFT, маркет ----------
+    function paidNow(amount, token) {
+      let b = get(userDoc(me())).data;
+      let a = getAfter(userDoc(me())).data;
+      return starsOf(a) == starsOf(b) - amount && a.get('lastPurchase', '') == token;
+    }
+    // обычная покупка подарка из каталога (себе или другому)
+    function giftPurchase(gid) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['from', 'to', 'gift', 'price', 'num', 'createdAt'])
+        && d.from == me() && d.to is string && exists(userDoc(d.to))
+        && d.gift in giftPrices() && d.price == giftPrices()[d.gift]
+        && (!('num' in d) || (d.num is int && d.num >= 1))
+        && paidNow(d.price, gid);
+    }
+    // выпуск своего NFT: id документа = <id NFT>_<номер>, тираж до 10, ⭐50 за весь тираж
+    function giftMint(gid) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['from', 'to', 'gift', 'num', 'price', 'cn', 'minted', 'forSale', 'createdAt'])
+        && d.from == me() && d.to == me() && d.price == 0 && d.minted == true && d.forSale == false
+        && d.gift is string && d.gift.matches('cn_[a-z0-9]{4,40}')
+        && d.cn.by == me() && d.cn.sup is int && d.cn.sup >= 1 && d.cn.sup <= 10
+        && d.num is int && d.num >= 1 && d.num <= d.cn.sup
+        && gid == d.gift + '_' + string(d.num)
+        && paidNow(MINT_COST(), d.gift);
+    }
+    // владелец: выставить / снять с продажи / отправить другому
+    function ownerGiftUpdate() {
+      let d = request.resource.data;
+      return resource.data.to == me()
+        && onlyChanged(['forSale', 'salePrice', 'saleAt', 'to', 'from', 'sentAt'])
+        && (d.get('forSale', false) == false || (d.salePrice is int && d.salePrice >= 1 && d.salePrice <= 1000000))
+        && (!('to' in changed()) || (d.from == me() && d.forSale == false && d.get('salePrice', 0) == 0 && exists(userDoc(d.to))));
+    }
+    // владелец: улучшить обычный подарок в коллекционный
+    function ownerUpgrade(gid) {
+      let o = resource.data;
+      let d = request.resource.data;
+      return o.to == me() && o.gift in upgradeCost() && !('upgradedFrom' in o)
+        && onlyChanged(['gift', 'num', 'upgradedFrom'])
+        && d.upgradedFrom == o.gift
+        && d.gift.matches('up_' + o.gift + '_(common|rare|epic|legend|myth)')
+        && d.num is int && d.num >= 1
+        && paidNow(upgradeCost()[o.gift], gid);
+    }
+    // покупка лота на маркете: NFT → покупателю, звёзды → продавцу, всё в одной транзакции
+    function marketBuy(gid) {
+      let o = resource.data;
+      let d = request.resource.data;
+      let price = o.salePrice;
+      let seller = o.to;
+      return o.forSale == true && seller != me() && price is int && price >= 1
+        && onlyChanged(['to', 'from', 'forSale', 'salePrice', 'lastPrice', 'boughtAt'])
+        && d.to == me() && d.from == seller && d.forSale == false && d.salePrice == 0 && d.lastPrice == price
+        && paidNow(price, gid)
+        && starsOf(getAfter(userDoc(seller)).data) == starsOf(get(userDoc(seller)).data) + price
+        && getAfter(userDoc(seller)).data.get('lastSale', '') == gid;
+    }
+
+    match /gifts/{gid} {
+      allow read: if signedIn();
+      allow create: if isAdmin() || (signedIn() && (giftPurchase(gid) || giftMint(gid)));
+      allow update: if isAdmin() || (signedIn() && (ownerGiftUpdate() || ownerUpgrade(gid) || marketBuy(gid)));
+      allow delete: if isAdmin();
+    }
+
+    // ---------- чаты, группы, каналы ----------
+    function isMem(c) { return signedIn() && me() in c.get('members', []); }
+    function kindOf(c) { return c.get('kind', 'private'); }
+    function isOwnerOf(c) {
+      return signedIn() && (kindOf(c) == 'channel' ? c.get('owner', '') == me() : (kindOf(c) == 'group' && c.get('createdBy', '') == me()));
+    }
+    function isChAdmin(c) { return isOwnerOf(c) || (kindOf(c) != 'private' && me() in c.get('admins', [])); }
+    function canReadChat(c) {
+      return isMem(c) || kindOf(c) == 'channel' || c.get('usernameLower', '') != '' || c.get('discussionFor', '') != '';
+    }
+    function ownKeyOnly(field) {
+      return !(field in changed())
+        || mapDiff(request.resource.data.get(field, {}), resource.data.get(field, {})).hasOnly([me()]);
+    }
+    // обычный участник: последнее сообщение, счётчики, своя карточка, обои и закреп (в личке)
+    function memberUpdate() {
+      let k = kindOf(resource.data);
+      return onlyChanged(['lastMessage', 'updatedAt', 'unread', 'membersInfo', 'wallpaper', 'pinned'])
+        && ownKeyOnly('membersInfo')
+        && (k != 'channel' || !changed().hasAny(['lastMessage', 'wallpaper', 'pinned']))
+        && (k == 'private' || !('pinned' in changed()));
+    }
+    // вступить в канал или в группу с @юзернеймом
+    function selfJoin() {
+      let c = resource.data;
+      return !isMem(c) && (kindOf(c) == 'channel' || (kindOf(c) == 'group' && c.get('usernameLower', '') != ''))
+        && onlyChanged(['members', 'membersInfo', 'unread', 'updatedAt'])
+        && request.resource.data.members.toSet() == c.get('members', []).toSet().union([me()].toSet())
+        && ownKeyOnly('membersInfo') && ownKeyOnly('unread');
+    }
+    // выйти из группы / отписаться от канала
+    function selfLeave() {
+      let c = resource.data;
+      return isMem(c) && kindOf(c) != 'private' && !isOwnerOf(c)
+        && onlyChanged(['members', 'admins'])
+        && request.resource.data.members.toSet() == c.members.toSet().difference([me()].toSet())
+        && request.resource.data.get('admins', []).toSet() == c.get('admins', []).toSet().difference([me()].toSet());
+    }
+    // админ канала привязывает группу-обсуждение (комментарии)
+    function linkDiscussion(cid) {
+      let ch = getAfter(chatDoc(request.resource.data.discussionFor)).data;
+      return isMem(resource.data) && kindOf(resource.data) == 'group'
+        && onlyChanged(['discussionFor'])
+        && ch.get('linkedGroup', '') == cid && isChAdmin(ch);
+    }
+    function validNewChat(cid) {
+      let d = request.resource.data;
+      return (kindOf(d) == 'private' && d.members.size() == 2 && me() in d.members
+                && (cid == d.members[0] + '__' + d.members[1] || cid == d.members[1] + '__' + d.members[0]))
+          || (kindOf(d) == 'group' && d.createdBy == me() && me() in d.members && d.admins == [me()])
+          || (kindOf(d) == 'channel' && d.owner == me() && d.createdBy == me() && d.members == [me()] && d.admins == [me()]);
+    }
+
+    match /chats/{cid} {
+      // resource == null: проверка «есть ли уже такой личный чат» перед его созданием
+      allow read: if signedIn() && (resource == null || canReadChat(resource.data));
+      allow create: if signedIn() && validNewChat(cid);
+      allow update: if signedIn() && !changed().hasAny(['kind', 'owner', 'createdBy']) && (
+                       isOwnerOf(resource.data)
+                    || (isChAdmin(resource.data) && !('admins' in changed()))
+                    || (isMem(resource.data) && memberUpdate())
+                    || selfJoin() || selfLeave() || linkDiscussion(cid));
+      allow delete: if isOwnerOf(resource.data);
+
+      match /messages/{mid} {
+        function chat() { return get(chatDoc(cid)).data; }
+        // комментарий к посту канала в группе-обсуждении — может писать любой подписчик канала
+        function commentOk(d) {
+          return d.get('postRef', '') is string && d.get('postRef', '') != '' && chat().get('discussionFor', '') != ''
+            && me() in get(chatDoc(chat().discussionFor)).data.get('members', []);
+        }
+        function canTouch() { return isMem(chat()) || chat().get('discussionFor', '') != ''; }
+
+        allow read: if signedIn() && canReadChat(chat());
+        allow create: if signedIn() && request.resource.data.senderId == me() && (
+                         (isMem(chat()) && (kindOf(chat()) != 'channel' || isChAdmin(chat()) || request.resource.data.get('type', '') == 'poll'))
+                      || commentOk(request.resource.data));
+        allow update: if signedIn() && (
+                         (resource.data.senderId == me() && onlyChanged(['text', 'ce', 'editedAt']))
+                      || (canTouch() && onlyChanged(['reactions']) && ownKeyOnly('reactions'))
+                      || (canTouch() && onlyChanged(['votes']) && ownKeyOnly('votes')));
+        allow delete: if signedIn() && (resource.data.senderId == me() || isChAdmin(chat()));
+      }
+    }
+
+    // @юзернеймы групп и каналов
+    match /usernames/{name} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.name == name && name.matches('[a-z][a-z0-9_]{2,31}')
+                    && request.resource.data.createdBy == me() && isChAdmin(get(chatDoc(request.resource.data.chatId)).data);
+      allow update: if signedIn() && request.resource.data.name == name && request.resource.data.chatId == resource.data.chatId
+                    && isChAdmin(get(chatDoc(resource.data.chatId)).data);
+      allow delete: if signedIn() && (resource.data.createdBy == me() || isChAdmin(get(chatDoc(resource.data.chatId)).data));
+    }
+
+    // ---------- истории ----------
+    match /stories/{sid} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.owner == me();
+      allow update: if signedIn() && resource.data.owner == me() && request.resource.data.owner == me();
+      allow delete: if signedIn() && (resource.data.owner == me() || isAdmin());
+      match /views/{vid} {
+        allow read: if signedIn();
+        allow create, update: if signedIn() && vid == me();
+      }
+    }
+
+    // ---------- медиа (фото/видео/голосовые кусками) ----------
+    match /media/{mid} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.owner == me();
+      allow update, delete: if signedIn() && resource.data.owner == me();
+      match /chunks/{c} {
+        allow read: if signedIn();
+        allow write: if signedIn() && get(/databases/$(database)/documents/media/$(mid)).data.owner == me();
+      }
+    }
+
+    // ---------- личные коллекции: стикеры, свои эмодзи, треки ----------
+    match /{coll}/{id} {
+      allow read: if signedIn() && coll in ['stickers', 'customEmoji', 'tracks'];
+      allow create: if signedIn() && coll in ['stickers', 'customEmoji', 'tracks'] && request.resource.data.owner == me();
+      allow update, delete: if signedIn() && coll in ['stickers', 'customEmoji', 'tracks'] && resource.data.owner == me();
+    }
+  }
+}

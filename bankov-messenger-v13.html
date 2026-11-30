@@ -1503,10 +1503,11 @@ async function doRegister(name, username, email, pass, errBox, btn){
   const { Fs } = state.fb;
   btn.disabled = true; errBox.textContent='';
   try{
-    const q = Fs.query(Fs.collection(state.fb.db,'users'), Fs.where('usernameLower','==',uLow));
-    const taken = await state.fb.Fs.getDocs(q);
-    if(!taken.empty){ errBox.textContent='Это имя пользователя уже занято'; btn.disabled=false; return; }
+    /* правила 4.0: читать профили можно только после входа — поэтому сначала аккаунт, потом проверка ника */
     const cred = await state.fb.Au.createUserWithEmailAndPassword(state.fb.auth, email, pass);
+    const q = Fs.query(Fs.collection(state.fb.db,'users'), Fs.where('usernameLower','==',uLow), Fs.limit(1));
+    const taken = await state.fb.Fs.getDocs(q);
+    if(!taken.empty){ await Fs.deleteDoc(Fs.doc(state.fb.db,'users',cred.user.uid)).catch(()=>{}); await cred.user.delete().catch(()=>{}); errBox.textContent='Это имя пользователя уже занято'; btn.disabled=false; return; }
     await state.fb.Fs.setDoc(state.fb.Fs.doc(state.fb.db,'users',cred.user.uid), {
       name: name.trim(), username:'@'+uLow, usernameLower:uLow, about:'',
       emoji:'', colorIdx: Math.floor(Math.random()*GRADS.length),
@@ -1778,6 +1779,7 @@ async function setChatWallpaper(key){
     if(chat){ chat.wallpaper = key||''; if(state.demoData) state.demoData.wallpapers[chat.id]=key||''; }
     else { state.settings.wallpaper = key||'sunset'; saveSettings(); }
   } else if(chat){
+    if(chat.kind==='channel' && !isChatAdmin(chat, state.user.uid)){ toast('Обои канала меняют только владелец и админы'); return; }
     try{
       await state.fb.Fs.updateDoc(state.fb.Fs.doc(state.fb.db,'chats',chat.id), { wallpaper: key||'' });
       chat.wallpaper = key||'';
@@ -1983,11 +1985,12 @@ async function sendGift(gift, targetUser){
   }
   try{
     const { Fs, db } = state.fb;
-    await Fs.updateDoc(Fs.doc(db,'users',uid), { stars: Fs.increment(-gift.p) });
+    /* правила 4.0: оплата и подарок — одной пачкой, lastPurchase связывает их */
+    const gRef = Fs.doc(Fs.collection(db,'gifts')), b = Fs.writeBatch(db);
+    b.update(Fs.doc(db,'users',uid), { stars: Fs.increment(-gift.p), lastPurchase: gRef.id });
+    b.set(gRef, { from: uid, to: targetUser.uid, gift: gift.id, price:gift.p,...gx, createdAt: Fs.serverTimestamp() });
+    await b.commit();
     state.profile.stars = balance - gift.p;
-    await Fs.setDoc(Fs.doc(Fs.collection(db,'gifts')), {
-      from: uid, to: targetUser.uid, gift: gift.id, price:gift.p,...gx, createdAt: Fs.serverTimestamp()
-    });
     if(targetUser.uid!==uid){
       const chatId = await ensureChat(targetUser);
       const msg = { senderId: uid, type:'gift', gift: gift.id, price:gift.p,...gx, createdAt: Fs.serverTimestamp() };
@@ -3826,6 +3829,27 @@ async function openCommentsSheet(chat, post){
   };
   $('#mCancel').onclick = closeModal;
 }
+/* правила 4.0: группа-обсуждение знает свой канал (discussionFor) — так подписчики канала могут читать и писать комментарии */
+async function linkDiscussion(channel, g){
+  if(state.demo || !state.fb){ return updateChatInfo(channel.id, { linkedGroup: g.id }); }
+  const { Fs, db } = state.fb, b = Fs.writeBatch(db);
+  b.update(Fs.doc(db,'chats',channel.id), { linkedGroup: g.id });
+  b.update(Fs.doc(db,'chats',g.id), { discussionFor: channel.id });
+  try{
+    await b.commit();
+    const c = state.chats.find(x=>x.id===channel.id); if(c) c.linkedGroup = g.id; channel.linkedGroup = g.id;
+    const gc = state.chats.find(x=>x.id===g.id); if(gc) gc.discussionFor = channel.id;
+    renderChatList(); if(state.activeGroup && state.activeGroup.id===channel.id) renderChatHeader();
+  }catch(e){ handleError(e); toast('Не получилось привязать: ты должен(на) быть участником этой группы'); }
+}
+/* старые привязки (до правил 4.0): админ канала, открывая комментарии, дописывает отметку в группу */
+async function fixDiscussion(chat){
+  if(state.demo || !state.fb || !chat || !chat.linkedGroup || !isChatAdmin(chat, state.user.uid)) return;
+  const g = state.chats.find(x=>x.id===chat.linkedGroup);
+  if(!g || g.discussionFor===chat.id) return;
+  try{ const { Fs, db } = state.fb; await Fs.updateDoc(Fs.doc(db,'chats',g.id), { discussionFor: chat.id }); g.discussionFor = chat.id; }
+  catch(e){ console.warn('discussionFor:', e); }
+}
 /* привязка группы-обсуждения к каналу */
 function openLinkGroupModal(channel){
   const groups = state.chats.filter(c=>c.kind==='group');
@@ -3842,7 +3866,7 @@ function openLinkGroupModal(channel){
       it.onclick = ()=>{
         const g = groups.find(x=>x.id===it.dataset.g);
         closeModal();
-        updateChatInfo(channel.id, { linkedGroup: g.id });
+        linkDiscussion(channel, g);
         toast('Группа «'+(g.title||'')+'» привязана 💬');
       };
     });
@@ -5303,14 +5327,22 @@ async function checkPremium(){
   premBusy = true;
   try{
     let got = 0, ended = false;
+    /* правила 4.0 принимают один месячный бонус за запись — начисляем по шагу */
+    for(let i=0;i<24;i++){
+      let step = 0;
+      await txProfile(d=>{
+        step = 0;
+        const next = d.premiumBonusNext || 0;
+        if(!(next && next <= Date.now() && next < (d.premiumBonusUntil||0))) return null;
+        step = 200 + Math.floor(Math.random()*201);
+        return { stars:(d.stars||0) + step, premiumBonusNext: next + BONUS_STEP };
+      });
+      if(!step) break; got += step;
+    }
     await txProfile(d=>{
-      got = 0; ended = false;
-      const now = Date.now(), patch = {};
-      let next = d.premiumBonusNext || 0;
-      while(next && next <= now && next < (d.premiumBonusUntil||0)){ got += 200 + Math.floor(Math.random()*201); next += BONUS_STEP; }
-      if(got){ patch.stars = (d.stars||0) + got; patch.premiumBonusNext = next; }
-      if(d.premium && d.premiumUntil && d.premiumUntil <= now){ patch.premium = false; ended = true; }
-      return Object.keys(patch).length ? patch : null;
+      ended = false;
+      if(d.premium && d.premiumUntil && d.premiumUntil <= Date.now()){ ended = true; return { premium:false }; }
+      return null;
     });
     if(got){ toast('Бонус Premium: +'+got+' ⭐'); renderProfile(); }
     if(ended){ toast('Подписка Premium закончилась'); renderAll(); }
@@ -6567,8 +6599,10 @@ async function upgradeGift(rec){
   try{
     if(state.demo){ rec.gift = nid; rec.num = num; rec.upgradedFrom = g.id; p.stars -= cost; }
     else { const { Fs, db } = state.fb;
-      await Fs.updateDoc(Fs.doc(db,'gifts',rec.id), { gift:nid, num, upgradedFrom:g.id });
-      await Fs.updateDoc(Fs.doc(db,'users',state.user.uid), { stars: Fs.increment(-cost) }); p.stars -= cost; }
+      const b = Fs.writeBatch(db);
+      b.update(Fs.doc(db,'gifts',rec.id), { gift:nid, num, upgradedFrom:g.id });
+      b.update(Fs.doc(db,'users',state.user.uid), { stars: Fs.increment(-cost), lastPurchase: rec.id });
+      await b.commit(); p.stars -= cost; }
     sndSend(); renderAll();
     const ng = GIFTS.find(z=>z.id===nid);
     openModal('<h2>🎉 Подарок улучшен!</h2><div style="display:flex;justify-content:center;margin:10px 0">'+giftVisual(ng,{num},150)+'</div>'
@@ -7006,8 +7040,8 @@ async function mintNFT(d){
   try{
     if(state.demo){ recs.forEach((r,i)=>{ r.id = 'dcn'+Date.now()+i; r.at = new Date(); state.demoData.gifts.unshift(r); }); p.stars -= CNFT_COST; }
     else { const { Fs, db } = state.fb, b = Fs.writeBatch(db);
-      recs.forEach(r=>{ const ref = Fs.doc(Fs.collection(db,'gifts')); b.set(ref, Object.assign({ createdAt:Fs.serverTimestamp() }, r)); r.id = ref.id; });
-      b.update(Fs.doc(db,'users',uid), { stars:Fs.increment(-CNFT_COST) });
+      recs.forEach(r=>{ const ref = Fs.doc(db,'gifts',tid+'_'+r.num); b.set(ref, Object.assign({ createdAt:Fs.serverTimestamp() }, r)); r.id = ref.id; });
+      b.update(Fs.doc(db,'users',uid), { stars:Fs.increment(-CNFT_COST), lastPurchase:tid });
       await b.commit(); p.stars = (p.stars||0) - CNFT_COST; }
     ensureCN(recs[0]); sndSend(); renderProfile();
     return recs[0];
@@ -7117,8 +7151,8 @@ function buyLot(r){
           if(!d || !d.forSale || d.to!==seller || (d.salePrice|0)!==price) throw new Error('gone');
           if(((me.data()||{}).stars||0) < price) throw new Error('poor');
           tx.update(gRef, { to:uid, from:seller, forSale:false, salePrice:0, lastPrice:price, boughtAt:Fs.serverTimestamp() });
-          tx.update(meRef, { stars:Fs.increment(-price) });
-          tx.update(Fs.doc(db,'users',seller), { stars:Fs.increment(price) });
+          tx.update(meRef, { stars:Fs.increment(-price), lastPurchase:r.id });
+          tx.update(Fs.doc(db,'users',seller), { stars:Fs.increment(price), lastSale:r.id });
         });
         Object.assign(r, { to:uid, from:seller, forSale:false, salePrice:0, lastPrice:price }); state.profile.stars = (state.profile.stars||0) - price; }
       sndSend(); renderProfile(); toast('🎉 Куплено! NFT теперь в твоей коллекции');
@@ -7427,6 +7461,19 @@ openUserProfile = function(u){
   const acts = [...document.querySelectorAll('#profPage .pp-actions')].pop(); if(!acts || !u || !state.user || u.uid!==state.user.uid || acts.querySelector('#ppMk14')) return;
   const b = document.createElement('button'); b.type = 'button'; b.id = 'ppMk14'; b.innerHTML = '<i>🛍</i>Маркет'; b.onclick = ()=>openMarket('shop'); acts.appendChild(b);
 };
+
+/* ============ v15: строгие правила Firestore 4.0 ============ */
+/* Правила разрешают менять только своё. Если запись отклонена уже после входа — это не «настройка Firebase», а запрет на чужое. */
+const _he15 = handleError;
+handleError = function(err){
+  const code = String(err && err.code || '');
+  if(code.indexOf('permission-denied')!==-1 && state.user && state.firstChatsSnap===false){ console.warn('Firestore (запрещено правилами):', err); toast('🔒 Нет прав на это действие'); return; }
+  return _he15(err);
+};
+const _ocs15 = openCommentsSheet;
+openCommentsSheet = function(chat, post){ fixDiscussion(chat); return _ocs15(chat, post); };
+const _ogc15 = openGroupChat;
+openGroupChat = function(id){ const r = _ogc15(id); const c = state.chats.find(x=>x.id===id); if(c && c.kind==='channel') fixDiscussion(c); return r; };
 
 init();
 $('#btnPhoto').onclick = openAttachSheet;
