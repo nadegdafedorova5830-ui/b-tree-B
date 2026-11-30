@@ -3,8 +3,56 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#090b14">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700;800&display=swap">
 <title>B-Tree-B — мессенджер</title>
+<style id="noch-tokens">
+/* =====================================================================
+   v15 · ТЕМА «НОЧЬ» — тёмное стекло, неоновое свечение (телефон + ПК)
+   Этот блок только про внешний вид. Он идёт последним в документе и
+   перекрывает старые слои v4…v14. Логику не трогает.
+
+   ДИЗАЙН-ТОКЕНЫ (используйте их в новых модулях):
+     цвета      --n-bg --n-bg-2 --n-text --n-muted --n-dim
+                --n-violet --n-blue --n-cyan --n-pink --n-green --n-gold --n-red
+     акцент     --accent / --accent-deep (меняется в Настройках → Цвет акцента)
+                --n-grad (градиент акцента), --n-glow (неоновая тень акцента)
+     стекло     --n-s1 --n-s2 --n-s3 (поверхности), --n-panel (плотная панель),
+                --n-stroke --n-stroke-2 (кромки), --n-blur
+     радиусы    --n-r-sm 12 · --n-r 18 · --n-r-lg 24 · --n-r-xl 30 · --n-r-pill
+     шрифт      --n-font (Onest)
+   ГОТОВЫЕ КЛАССЫ: .n-glass .n-card .n-btn .n-btn-ghost .n-chip(.on) .n-pill
+                   .n-title .n-muted .n-grad-text
+   ===================================================================== */
+:root{
+  --n-bg:#090b14; --n-bg-2:#10131f;
+  --n-text:#eef0ff; --n-muted:#8a90b2; --n-dim:#5f6588;
+  --n-violet:#8b5cff; --n-blue:#3b82f6; --n-cyan:#22d3ee; --n-pink:#ff4fa3;
+  --n-green:#34d399; --n-gold:#f6c344; --n-red:#ff5c7a;
+  --n-s1:rgba(255,255,255,.055); --n-s2:rgba(255,255,255,.09); --n-s3:rgba(255,255,255,.14);
+  --n-panel:rgba(20,22,38,.94); --n-panel-2:rgba(14,16,28,.72);
+  --n-stroke:rgba(255,255,255,.08); --n-stroke-2:rgba(255,255,255,.16);
+  --n-grad:linear-gradient(135deg,var(--accent),var(--accent-deep));
+  --n-glow:0 10px 28px color-mix(in srgb,var(--accent) 42%,transparent);
+  --n-blur:24px;
+  --n-r-sm:12px; --n-r:18px; --n-r-lg:24px; --n-r-xl:30px; --n-r-pill:999px;
+  --n-font:"Onest",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --n-rail:84px;
+}
+/* готовые классы для модулей */
+.n-glass{background:var(--n-s1);border:1px solid var(--n-stroke);border-radius:var(--n-r-lg)}
+.n-card{background:var(--n-s1);border-radius:var(--n-r-lg);padding:14px}
+.n-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:12px 18px;border-radius:var(--n-r);background:var(--n-grad);color:#fff;font-weight:700;box-shadow:var(--n-glow)}
+.n-btn-ghost{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:12px 18px;border-radius:var(--n-r);background:var(--n-s2);color:var(--n-text);font-weight:650}
+.n-chip{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:var(--n-r-pill);background:var(--n-s1);color:var(--n-muted);font-size:13.5px;font-weight:650}
+.n-chip.on{background:var(--n-text);color:#0b0d17}
+.n-pill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:var(--n-r-pill);background:var(--n-s2);font-size:11px;font-weight:700}
+.n-title{font-size:30px;font-weight:800;letter-spacing:-.02em}
+.n-muted{color:var(--n-muted)}
+.n-grad-text{background:var(--n-grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+
+</style>
 <style>
 /* ================= ТЕМА / ТОКЕНЫ ================= */
 :root{
@@ -953,7 +1001,7 @@ body.noanim13 *{animation:none!important;transition:none!important}
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
       </div>
       <div class="app-title">B-Tree-B</div>
-      <div class="app-sub">мессенджер на жидком стекле</div>
+      <div class="app-sub">мессенджер · ночная тема</div>
     </div>
     <div class="seg">
       <button id="segLogin" class="on" type="button">Вход</button>
@@ -1118,6 +1166,324 @@ body.noanim13 *{animation:none!important;transition:none!important}
 
 <div id="modalRoot"></div>
 <div id="toast" class="glass"></div>
+<style id="noch-theme">
+/* v15 «Ночь»: перекрытие старых слоёв. Токены — в блоке noch-tokens в начале файла. */
+:root{
+  /* старые токены приложения → «Ночь» */
+  --accent:#8b5cff; --accent-deep:#3b82f6;
+  --bg:var(--n-bg); --text:var(--n-text); --text-2:var(--n-muted); --text-3:var(--n-dim);
+  --glass:var(--n-s1); --glass-2:var(--n-s2); --stroke:var(--n-stroke); --stroke-2:var(--n-stroke-2);
+  --sep:rgba(255,255,255,.06); --ok:var(--n-green); --font:var(--n-font);
+  --tg:rgba(16,18,32,.82); --tg2:var(--n-s2); --nav-h:64px; --radius:var(--n-r-lg);
+}
+/* ---------- основа и фон-аврора ---------- */
+html{background:var(--n-bg)}
+body{background:transparent!important}
+body{font-family:var(--n-font);color:var(--n-text);letter-spacing:-.005em}
+button,input,textarea,select{font-family:var(--n-font)}
+::selection{background:var(--n-violet)}
+#bg{background:
+  radial-gradient(70vmax 55vmax at -5% -10%,rgba(91,60,255,.50),rgba(91,60,255,0) 60%),
+  radial-gradient(55vmax 50vmax at 105% 42%,rgba(14,165,198,.26),rgba(14,165,198,0) 60%),
+  radial-gradient(60vmax 45vmax at 30% 112%,rgba(194,24,122,.30),rgba(194,24,122,0) 62%),
+  var(--n-bg)!important}
+.screen{box-shadow:none}
+#appScreen{background:transparent}
+.scroller,.msgs{scrollbar-color:rgba(139,92,255,.35) transparent}
+.scroller::-webkit-scrollbar-thumb,.msgs::-webkit-scrollbar-thumb{background:rgba(139,92,255,.35)}
+
+/* стекло: полупрозрачные панели (размытие включаем точечно) */
+.glass{background:var(--n-s1);border:1px solid var(--n-stroke);box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.glass::after{display:none}
+#bottomNav.bottom-nav,#chatScreen .chat-head,.modal-back .sheet,#toast{-webkit-backdrop-filter:blur(var(--n-blur)) saturate(140%)!important;backdrop-filter:blur(var(--n-blur)) saturate(140%)!important}
+.icon-btn{width:40px;height:40px;border-radius:50%;background:var(--n-s2);border:0;box-shadow:none}
+.icon-btn svg{color:var(--n-text)}
+
+/* ---------- заставка и вход ---------- */
+#splash{background:var(--n-bg);background:radial-gradient(60vmax 50vmax at 0 0,rgba(91,60,255,.45),transparent 60%),radial-gradient(50vmax 40vmax at 100% 100%,rgba(194,24,122,.3),transparent 60%),var(--n-bg);font-family:var(--n-font);letter-spacing:-.02em}
+#splash i{border-color:rgba(255,255,255,.1);border-top-color:var(--n-violet);box-shadow:0 0 24px rgba(139,92,255,.35)}
+.auth-card.glass{background:rgba(18,20,36,.62);border:1px solid var(--n-stroke-2);border-radius:var(--n-r-xl);box-shadow:0 30px 80px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.08);padding:30px 26px 24px}
+.logo-badge{border-radius:26px;background:var(--n-grad);box-shadow:var(--n-glow),0 0 60px rgba(139,92,255,.35),inset 0 1px 0 rgba(255,255,255,.35)}
+.app-title{font-weight:800;letter-spacing:-.02em}
+.app-sub{color:var(--n-muted)}
+.seg{background:var(--n-s1);border:0;border-radius:16px;padding:4px}
+.seg button{color:var(--n-muted);font-weight:650}
+.seg button.on{background:var(--n-s3);color:var(--n-text);box-shadow:0 4px 14px rgba(0,0,0,.3)}
+.field{background:var(--n-s2);border:1px solid transparent;border-radius:16px}
+.field:focus-within{border-color:color-mix(in srgb,var(--accent) 60%,transparent);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 18%,transparent)}
+.btn-primary{background:var(--n-grad);box-shadow:var(--n-glow),inset 0 1px 0 rgba(255,255,255,.3);border-radius:16px}
+.auth-hint{color:var(--n-dim)}
+
+/* ---------- шапки вкладок ---------- */
+.topbar{background:transparent;justify-content:flex-start;padding:calc(16px + env(safe-area-inset-top)) 20px 10px;min-height:64px}
+.topbar h1{font-size:30px;font-weight:800;letter-spacing:-.02em}
+.topbar .conn-chip{position:absolute;left:auto;right:20px;top:calc(50% + env(safe-area-inset-top)/2);transform:translateY(-50%);font-size:12px;padding:6px 11px;border-radius:999px;background:rgba(52,211,153,.1);color:var(--n-green)}
+.topbar .conn-chip.bad{background:rgba(255,92,122,.12);color:#ff8fa0}
+.searchbar{margin:4px 16px 12px;height:44px;border-radius:14px;background:var(--n-s2);border:0;padding:0 14px}
+.searchbar svg{color:var(--n-muted)}
+.searchbar input::placeholder{color:var(--n-muted)}
+.sect-title{color:var(--n-muted);font-weight:700;letter-spacing:.08em}
+
+/* ---------- истории ---------- */
+.stories{gap:14px;padding:4px 18px 14px}
+.story .ring{padding:5px;background:#3a3f5a}
+.story.online .ring,.story.me .ring,.story:not(.seen) .ring.new{background:conic-gradient(from 200deg,var(--n-violet),var(--n-cyan),var(--n-pink),var(--n-violet))}
+.story .ring .ava{box-shadow:0 0 0 2.5px var(--n-bg)}
+.story .plus{background:var(--n-grad);border:2.5px solid var(--n-bg);bottom:16px}
+.story .sname{color:var(--n-muted);font-size:12px}
+
+/* ---------- аватары ---------- */
+.ava{box-shadow:none}
+.ava .odot{background:var(--n-green);border-color:var(--n-bg);box-shadow:0 0 8px rgba(52,211,153,.6)}
+
+/* ---------- список чатов и контактов ---------- */
+.scroller{padding-left:8px;padding-right:8px}
+#chatList .chat-item,#contactsList .chat-item{margin:0 0 2px;border-radius:18px;padding:10px 12px;gap:12px}
+#chatList .chat-item::after,#contactsList .chat-item::after{display:none}
+#chatList .chat-item:hover,#contactsList .chat-item:hover{background:var(--n-s1)}
+#chatList .chat-item:active,#contactsList .chat-item:active{background:var(--n-s2)}
+#appScreen .chat-item.active{background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 34%,transparent),color-mix(in srgb,var(--accent-deep) 22%,transparent))}
+#appScreen .chat-item.active :is(.ci-time,.txt,.kchip){color:#dfe2ff}
+.ci-name{font-size:16px;font-weight:700}
+.ci-time{font-size:12px;color:var(--n-muted)}
+.ci-last .txt{font-size:14px;color:var(--n-muted);-webkit-line-clamp:1}
+.badge{background:var(--n-grad);box-shadow:0 4px 12px color-mix(in srgb,var(--accent) 40%,transparent);font-size:12px}
+.kchip{background:var(--n-s2);border:0;color:var(--n-muted);border-radius:6px;padding:2px 6px;letter-spacing:.06em}
+.bdg{border-radius:6px;letter-spacing:.04em}
+.empty{color:var(--n-muted)}
+.arch-ico{background:var(--n-grad)}
+
+/* кнопка «новый чат» */
+.fab{top:auto;right:20px;bottom:calc(var(--nav-h) + 32px + env(safe-area-inset-bottom));width:58px;height:58px;border-radius:20px;background:var(--n-grad);border:0;box-shadow:0 12px 30px color-mix(in srgb,var(--accent) 50%,transparent),inset 0 1px 0 rgba(255,255,255,.3)}
+.fab svg{color:#fff;width:25px;height:25px}
+
+/* ---------- нижняя навигация (телефон): плавающая капсула ---------- */
+.bottom-nav.glass,#bottomNav{left:14px;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));height:var(--nav-h);padding:4px 6px;border-radius:32px;border:1px solid var(--n-stroke);background:rgba(22,25,42,.78);box-shadow:0 10px 40px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.07)}
+.bn-item,.bn-item.on{background:none;box-shadow:none;border-radius:20px}
+.bn-item{color:var(--n-muted);gap:3px}
+.bn-item svg{width:22px;height:22px;transition:color .2s}
+.bn-item span{font-size:11px;font-weight:650}
+.bn-item.on{color:var(--n-text)}
+.bn-item.on svg{color:var(--n-text);filter:drop-shadow(0 0 8px color-mix(in srgb,var(--accent) 80%,transparent))}
+.bn-item.on::before{content:'';position:absolute;top:4px;left:50%;width:42px;height:30px;transform:translateX(-50%);border-radius:50%;background:color-mix(in srgb,var(--accent) 38%,transparent);filter:blur(12px);z-index:-1}
+.bn-item .nbadge{background:var(--n-pink);box-shadow:0 0 10px rgba(255,79,163,.6)}
+#navAvaWrap .ava{box-shadow:0 0 0 2px rgba(255,255,255,.12)}
+.bn-item.on #navAvaWrap .ava{box-shadow:0 0 0 2px var(--accent),0 0 12px color-mix(in srgb,var(--accent) 70%,transparent)}
+
+/* ---------- экран чата ---------- */
+#chatScreen{background:var(--n-bg)}
+.chat-bg::after{background:linear-gradient(180deg,rgba(9,11,20,.25),rgba(9,11,20,0) 30%,rgba(9,11,20,.35))}
+#chatScreen .chat-head.glass{margin:0;border-radius:0;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;background:rgba(14,16,28,.62);border:0;border-bottom:1px solid var(--n-stroke);box-shadow:none;gap:10px}
+.chat-head #chBack{width:40px;height:40px;background:none}
+.chat-head #chBack svg{color:var(--n-text)}
+#chAvaWrap{width:44px!important;filter:none}
+.chat-head .ch-name{font-size:17px;font-weight:700}
+.chat-head .ch-status{font-size:13px;color:var(--n-muted)}
+.chat-head .ch-status.online{color:var(--n-green)}
+.chat-head .ch-status.typing{color:var(--n-cyan)}
+.msgs{padding:8px 12px 8px}
+.date-sep span{background:var(--n-s2);color:var(--n-muted);font-weight:650;font-size:12px;padding:4px 12px;border-radius:12px}
+.msg-row{margin-bottom:5px}
+.msg-row .bubble{border-radius:20px;padding:8px 13px 6px}
+.msg-row:not(.me) .bubble{background:rgba(30,33,52,.78);border:1px solid var(--n-stroke);border-bottom-left-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+.msg-row.me .bubble{background:var(--n-grad);color:#fff;border:0;border-bottom-right-radius:6px;box-shadow:0 8px 22px color-mix(in srgb,var(--accent) 32%,transparent)}
+.msg-row.me .b-meta{color:rgba(255,255,255,.72)}
+.bubble .b-meta{opacity:1;color:var(--n-muted)}
+.b-sender{color:#ff9a62}
+.b-quote{border-left-color:var(--n-cyan);background:rgba(34,211,238,.1);border-radius:4px 10px 10px 4px}
+.bq-name{color:var(--n-cyan)}
+.msg-row.me .b-quote{border-left-color:#fff;background:rgba(255,255,255,.14)}
+.bubble.photo,.msg-row:not(.me) .bubble.photo,.msg-row.me .bubble.photo{padding:4px;background:rgba(30,33,52,.7)}
+.msg-row.me .bubble.photo{background:var(--n-grad)}
+.bubble.photo img,.ph-wrap img{border-radius:16px}
+.bubble.gift{background:linear-gradient(160deg,rgba(233,139,255,.25),rgba(91,60,255,.2))!important;border:1px solid rgba(190,150,255,.35)!important}
+.gift-price,.gt-price{color:var(--n-gold)}
+.rx{background:rgba(255,255,255,.12)}
+.rx.mine{background:var(--n-grad)}
+.msg-row.me .rx{background:rgba(255,255,255,.22)}
+a.lnk{color:#9cc3ff}
+.b-comments{background:var(--n-s2);border:0;color:var(--n-muted)}
+.b-postchip{background:var(--n-s2);border:0;color:var(--n-cyan)}
+.more-msgs{background:var(--n-s2);color:var(--n-text)}
+.ch-note{background:var(--n-s2);border:0;color:var(--n-muted)}
+/* опросы */
+.poll-opt{background:rgba(255,255,255,.06);border:0;border-radius:10px;padding:8px 11px}
+.poll-opt.on{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--accent) 80%,white)}
+.poll-opt i{background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 55%,transparent),color-mix(in srgb,var(--accent-deep) 35%,transparent));border-radius:10px}
+.msg-row.me .poll-opt{background:rgba(255,255,255,.14)}
+.msg-row.me .poll-opt i{background:rgba(255,255,255,.28)}
+/* голосовые и кружки */
+.vc14 .vc-play{background:var(--n-grad);box-shadow:var(--n-glow)}
+.msg-row.me .vc14 .vc-play{background:#fff;color:var(--accent);box-shadow:none}
+.circ14{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 55%,transparent),0 10px 30px rgba(0,0,0,.4)}
+/* закреп */
+.pin14{margin:8px 12px 4px;background:rgba(30,33,52,.82);border:1px solid var(--n-stroke);border-left:0;border-radius:14px;padding:9px 12px}
+.pin14 b{background:var(--n-grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.pin14 span{color:var(--n-text)}
+/* поле ввода: [скрепка] [ пилюля ] [кружок] [микрофон / отправить] */
+#chatScreen .chat-input-wrap.glass{background:transparent;border:0;box-shadow:none;margin:0;padding:8px 12px calc(12px + env(safe-area-inset-bottom));gap:8px;align-items:center}
+.chat-input-wrap #btnPhoto{order:0;width:46px;height:46px;border-radius:50%;background:var(--n-s2);flex:none}
+.chat-input-wrap #btnPhoto svg{color:var(--n-text);width:21px;height:21px}
+.chat-input-wrap .input-pill{order:1;flex:1;min-height:46px;border-radius:23px;background:rgba(30,33,52,.82);border:1px solid var(--n-stroke);padding:0 8px 0 6px;gap:2px;align-items:center}
+.input-pill #btnEmoji{order:-1;width:36px;height:36px;margin:0}
+.input-pill #btnEmoji svg{color:var(--n-muted)}
+#msgInput{font-size:16px}
+#msgInput::placeholder{color:var(--n-muted)}
+.chat-input-wrap #btnCirc14{order:2;width:40px;height:40px;color:var(--n-pink)}
+.chat-input-wrap #btnMic14,.chat-input-wrap .send-btn{order:3;width:46px;height:46px;border-radius:50%;background:var(--n-grad);color:#fff;box-shadow:0 8px 22px color-mix(in srgb,var(--accent) 45%,transparent)}
+.chat-input-wrap #btnMic14 svg,.chat-input-wrap .send-btn svg{color:#fff;width:21px;height:21px}
+.reply-bar,.reply-bar.glass{margin:0 12px 6px;border-radius:14px;background:rgba(30,33,52,.88);border:1px solid var(--n-stroke)}
+.reply-bar .rb-line{background:var(--n-cyan)}
+.reply-bar .rb-name{color:var(--n-cyan)}
+.rec14{background:rgba(14,16,28,.92);border-top:1px solid var(--n-stroke)}
+.rec14 .rs14{background:var(--n-grad)}
+.emoji-pop.glass,.emoji-pop{background:var(--n-panel);border:1px solid var(--n-stroke-2);border-radius:var(--n-r-lg)}
+.ep-tab{background:var(--n-s1);border:0}
+.ep-tab.on{background:var(--n-grad)}
+.ce-prev{background:rgba(30,33,52,.92)}
+
+/* ---------- настройки ---------- */
+.set-group,.set-group.glass{background:var(--n-s1);border:0;border-radius:var(--n-r-lg);box-shadow:none;margin:0 8px 14px}
+.set-item{border-bottom:1px solid rgba(255,255,255,.05)}
+.set-icon{border-radius:10px;width:34px;height:34px;box-shadow:none}
+.set-main .st{font-weight:600}
+.set-main .sd{color:var(--n-muted)}
+.set-val{color:color-mix(in srgb,var(--accent) 70%,white)}
+.sw{background:rgba(255,255,255,.14)}
+.sw.on{background:var(--n-grad);box-shadow:0 0 12px color-mix(in srgb,var(--accent) 50%,transparent)}
+.swatch.on{box-shadow:0 0 0 3px rgba(255,255,255,.18),0 0 14px color-mix(in srgb,var(--accent) 60%,transparent)}
+.slider-row input[type=range]{background:rgba(255,255,255,.12)}
+.slider-row input[type=range]::-webkit-slider-thumb{background:var(--n-grad);box-shadow:var(--n-glow)}
+
+/* ---------- профиль (вкладка) ---------- */
+.prof-hero,.prof-hero.glass{background:transparent!important;border:0;box-shadow:none;border-radius:0;padding-bottom:4px}
+.prof-hero .prof-banner{height:170px!important;-webkit-mask:linear-gradient(180deg,#000 55%,transparent);mask:linear-gradient(180deg,#000 55%,transparent)}
+.prof-ava-wrap::before{background:radial-gradient(circle,color-mix(in srgb,var(--accent) 45%,transparent) 0%,transparent 70%)}
+.prof-hero .prof-ava-wrap .ava{box-shadow:0 0 0 4px var(--n-bg),0 0 0 6px var(--accent),0 10px 40px color-mix(in srgb,var(--accent) 55%,transparent)}
+.prof-name{font-size:26px;font-weight:800;letter-spacing:-.01em}
+.prof-username{color:#a78bfa;font-weight:650}
+.prof-status{color:var(--n-muted)}
+.stars-chip{background:var(--n-s2)!important;color:var(--n-text)!important;border-radius:14px}
+#profileBox .prof-actions.pa-line,#profileBox .prof-actions.pa-line.glass{border:0!important;box-shadow:none!important;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 16px 0;padding:0;background:transparent!important;border-radius:0;overflow:visible}
+#profileBox .pa-line .pa-btn{flex:none;padding:12px 4px 10px;gap:6px;border-radius:18px;background:var(--n-s1);font-size:12px;font-weight:650;color:#c9cdf0}
+#profileBox .pa-line .pa-btn:hover{background:var(--n-s2)}
+.pa-line i{font-size:22px;height:26px}
+.pa-line i,.pa-line span{color:#c9cdf0}
+.pa-line .pa-btn svg{width:22px;height:22px;color:var(--n-text)}
+.info-card,.info-card.glass{background:var(--n-s1)!important;border:0;border-radius:var(--n-r-lg)!important;margin:12px 16px 0!important;box-shadow:none;padding:4px 18px}
+.ic-row{border-bottom:1px solid rgba(255,255,255,.06)}
+.ic-row .il{color:var(--n-muted)}
+.mus-row,.track-row{background:var(--n-s1);border-radius:16px}
+.trk-play{background:var(--n-grad)}
+.logout-btn{background:rgba(255,92,122,.08);border:1px solid rgba(255,92,122,.25);border-radius:var(--n-r)}
+
+/* ---------- страница профиля (чужой / свой) ---------- */
+#profPage{background:var(--n-bg);background:radial-gradient(70vmax 50vmax at 0 30%,rgba(91,60,255,.28),transparent 60%),radial-gradient(60vmax 40vmax at 100% 100%,rgba(194,24,122,.2),transparent 60%),var(--n-bg)}
+#profPage .pp-hero::after{background:linear-gradient(180deg,rgba(9,11,20,.35) 0,rgba(9,11,20,0) 35%,rgba(9,11,20,.92) 100%)}
+#profPage .pp-name b{font-size:28px;letter-spacing:-.01em}
+#profPage .pp-top button{background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.12)}
+#profPage .pp-actions button{background:var(--n-s1);color:var(--n-text);border-radius:16px}
+#profPage .pp-actions button:first-child{background:var(--n-grad);color:#fff;box-shadow:var(--n-glow)}
+#profPage .pp-card{background:var(--n-s1);border-radius:var(--n-r-lg)}
+#profPage .pp-row{border-bottom-color:rgba(255,255,255,.06)}
+#profPage .pp-tabs{padding:6px 14px;gap:0;margin:0 14px;background:var(--n-s1);border-radius:16px}
+#profPage .pp-tabs button{background:none;border-radius:12px;color:var(--n-muted)}
+#profPage .pp-tabs button.on{background:var(--n-s3);color:var(--n-text);box-shadow:0 4px 14px rgba(0,0,0,.3)}
+.gtabs{background:var(--n-s1);border-radius:16px;padding:4px;gap:0}
+.gtabs button{background:none;border-radius:12px;color:var(--n-muted)}
+.gtabs button.on{background:var(--n-s3);color:var(--n-text);box-shadow:0 4px 14px rgba(0,0,0,.3)}
+.gift-tile{background:var(--n-s1);border-radius:18px}
+.gift-tile:hover{background:var(--n-s2)}
+.nft{box-shadow:0 8px 22px rgba(0,0,0,.4),inset 0 0 0 1px rgba(255,255,255,.18)}
+
+/* ---------- окна (шторки) ---------- */
+.modal-back{background:rgba(5,6,14,.55)}
+.sheet,.sheet.glass{background:var(--n-panel);border:1px solid var(--n-stroke-2);border-radius:var(--n-r-xl);box-shadow:0 30px 80px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.06)}
+.sheet h2{font-size:19px;font-weight:800;letter-spacing:-.01em}
+.sheet .grab{background:rgba(255,255,255,.2)}
+.btn-fill{background:var(--n-grad);box-shadow:var(--n-glow);border-radius:16px}
+.btn-ghost{background:var(--n-s2);border:0;border-radius:16px}
+.chip{background:var(--n-s2);border:0}
+.chip.on{background:var(--n-grad)}
+.att-line button{background:var(--n-s1);border-radius:18px}
+.att-line button:hover{background:var(--n-s2)}
+.rx-bar{background:var(--n-s1)}
+.plan{background:var(--n-s1);border:1px solid var(--n-stroke)}
+.plan.best{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),var(--n-glow)}
+.plan em{color:var(--n-gold)}
+.adm-sel{background:var(--n-s1);border-color:var(--n-stroke)}
+.member-row .mem-act{background:var(--n-s2);border:0}
+.pk-tabs button{background:var(--n-s1)}
+.pk-tabs button.on,.cn-row.txt button.on,.mk-bar button.on,.cx-chips button.on{background:var(--n-grad)}
+.fr-grid button.on{background:var(--n-s2)}
+.wp-tile.on{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 50%,transparent)}
+#toast,#toast.glass{background:rgba(26,29,48,.92);border:1px solid var(--n-stroke-2);border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.5)}
+/* маркет */
+.mk-bar button{background:var(--n-s1);color:var(--n-muted)}
+.mk-bar button.on{color:#fff}
+.mk-tile{background:var(--n-s1);border-radius:20px;padding:12px 6px 10px;transition:background .2s,transform .2s}
+.mk-tile:hover{background:var(--n-s2);transform:translateY(-2px)}
+.mk-tile .mk-p{color:var(--n-gold)}
+.mk-tag{background:linear-gradient(135deg,#ffe28a,#f6b13d);color:#3b2600}
+.mk-info small{color:var(--n-muted)}
+/* комментарии к постам */
+#cmPage{background:var(--n-bg);background:radial-gradient(60vmax 50vmax at 0 0,rgba(91,60,255,.3),transparent 60%),var(--n-bg)}
+.cm-head{border-bottom:1px solid var(--n-stroke);background:rgba(14,16,28,.62)}
+.cm-post{background:var(--n-s1);border-radius:var(--n-r-lg)}
+.cm-foot{border-top:1px solid var(--n-stroke)}
+.cm-form textarea{background:rgba(30,33,52,.82);border:1px solid var(--n-stroke)}
+/* истории */
+.sv-x,.sv-del,.sv-snd{background:rgba(255,255,255,.14)}
+.sv-seg .fill{background:#fff;box-shadow:0 0 6px rgba(255,255,255,.6)}
+
+/* ---------- ПК: рейка слева · список · чат ---------- */
+#deskEmpty{display:none}
+@media (min-width:900px){
+  :root{--side:380px}
+  #appScreen{left:var(--n-rail)!important;width:var(--side)!important;background:rgba(10,12,22,.35);border-right:1px solid var(--n-stroke)!important}
+  #chatScreen,#cmPage{left:calc(var(--n-rail) + var(--side))!important}
+  #appScreen:not(.hidden) ~ #deskEmpty{left:calc(var(--n-rail) + var(--side))}
+  #deskEmpty span{background:var(--n-s1);border:1px solid var(--n-stroke);color:var(--n-muted);padding:12px 22px;font-size:15px}
+  /* рейка */
+  #bottomNav.bottom-nav{position:fixed;left:0!important;top:0;bottom:0!important;right:auto!important;width:var(--n-rail);height:auto!important;border-radius:0;flex-direction:column;justify-content:flex-start;align-items:center;gap:6px;padding:84px 0 18px!important;background:rgba(8,10,20,.55);border:0;border-right:1px solid var(--n-stroke);box-shadow:none}
+  #bottomNav::before{content:'BTB';position:absolute;top:18px;left:50%;transform:translateX(-50%);width:46px;height:46px;border-radius:14px;background:var(--n-grad);box-shadow:var(--n-glow);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;letter-spacing:.02em;color:#fff}
+  #bottomNav .bn-item{flex:none;width:64px;height:62px;border-radius:16px}
+  #bottomNav .bn-item.on{background:var(--n-s2)}
+  #bottomNav .bn-item.on::before{display:none}
+  #bottomNav .bn-item:hover{background:var(--n-s1);color:var(--n-text)}
+  #bottomNav .bn-item span{font-size:10.5px}
+  #bottomNav .bn-item[data-tab=profile]{margin-top:auto}
+  #bottomNav .bn-item[data-tab=profile] #navAvaWrap .ava{width:34px!important;height:34px!important;font-size:15px!important}
+  #bottomNav .bn-item[data-tab=profile] > span:not(#navAvaWrap){display:none}
+  #bottomNav .nbadge{top:4px;left:calc(50% + 6px)}
+  .scroller{padding-bottom:30px!important}
+  #tabProfile .scroller{padding-bottom:30px!important}
+  .logout-btn{margin-bottom:30px}
+  .fab{bottom:24px;right:20px}
+  .topbar{padding-top:20px}
+  /* чат */
+  #chatScreen .chat-head.glass{padding:12px max(16px,calc((100% - 820px)/2)) 12px;background:rgba(10,12,22,.5)}
+  #chatScreen .chat-input-wrap.glass{width:100%;padding:10px max(16px,calc((100% - 820px)/2)) 18px}
+  #chatScreen .msgs{padding-left:max(16px,calc((100% - 820px)/2));padding-right:max(16px,calc((100% - 820px)/2))}
+  #chatScreen .bubble{max-width:min(72%,560px)}
+  #chatScreen .pin14,#chatScreen .reply-bar{width:min(820px,calc(100% - 32px));margin-left:auto;margin-right:auto}
+  .chat-bg::after{background:linear-gradient(90deg,rgba(9,11,20,.2),rgba(9,11,20,0) 30%)}
+  /* правая панель профиля */
+  #profPage{width:400px;border-left:1px solid var(--n-stroke);box-shadow:-30px 0 60px rgba(0,0,0,.5)}
+  #profPage .pp-top{width:400px}
+  /* окна — по центру, маркет шире */
+  .modal-back{align-items:center}
+  .sheet,.sheet.glass{margin-bottom:0;max-height:88vh}
+  .sheet:has(#mkBody){max-width:860px}
+  #mkBody .gift-grid{grid-template-columns:repeat(4,1fr);gap:14px;max-height:60vh!important}
+  #mkBody .mk-tile{padding:16px 8px 14px}
+  .sheet:has(.gift-grid):not(:has(#mkBody)){max-width:620px}
+  .sheet:has(.gift-grid) .gift-grid{grid-template-columns:repeat(4,1fr)}
+}
+@media (min-width:1300px){
+  :root{--side:400px}
+}
+</style>
 <script type="module">
 /* =========================================================
    B-Tree-B Messenger — один файл, Firebase Auth + Firestore
@@ -1219,8 +1585,8 @@ function bannerHTML(u, height){
 }
 
 function loadSettings(){
-  const def = { sound:true, notify:false, time24:true, accent:'blue', blur:26,
-    wallpaper:'ocean', font:15, anims:true, enterSend:true };
+  const def = { sound:true, notify:false, time24:true, accent:'night', blur:26,
+    wallpaper:'night', font:15, anims:true, enterSend:true };
   try{ return Object.assign(def, JSON.parse(localStorage.getItem('bankov.settings')||'{}')); }
   catch(e){ return def; }
 }
@@ -1230,6 +1596,7 @@ function saveSettings(){
 
 /* ============ ВНЕШНИЙ ВИД: АКЦЕНТЫ И АВАТАРЫ ============ */
 const ACCENTS = {
+  night:  ['#8b5cff','#3b82f6','Ночь'],
   red:    ['#ff5168','#c2183a','Красный'],
   blue:   ['#3390ec','#2778c9','Telegram'],
   green:  ['#2fd573','#0e9c4f','Зелёный'],
@@ -1238,7 +1605,7 @@ const ACCENTS = {
   teal:   ['#19d3c5','#0b8f89','Бирюзовый']
 };
 function applyAccent(key){
-  const a = ACCENTS[key] || ACCENTS.blue;
+  const a = ACCENTS[key] || ACCENTS.night;
   document.documentElement.style.setProperty('--accent', a[0]);
   document.documentElement.style.setProperty('--accent-deep', a[1]);
 }
@@ -1250,6 +1617,7 @@ const GRADS = [
 const IMG_DEMO = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAwICQsJCAwLCgsODQwOEh4UEhEREiUbHBYeLCcuLisnKyoxN0Y7MTRCNCorPVM+QkhKTk9OLztWXFVMW0ZNTkv/2wBDAQ0ODhIQEiQUFCRLMisyS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0v/wAARCABIAEgDASIAAhEBAxEB/8QAGgABAQADAQEAAAAAAAAAAAAAAAMBAgQFBv/EACkQAAICAQMDAgYDAAAAAAAAAAABAhEDBBIxIUFRBRMiMkJhcaGRweH/xAAZAQADAQEBAAAAAAAAAAAAAAABBAUAAgP/xAAfEQEBAAICAwADAAAAAAAAAAABAAIREiEDBDFRYYH/2gAMAwEAAhEDEQA/APkaFFKFFTUnToUUow6irbSXlmtaUKMPPiTrf+mUjUlcWmvsAR+MUT7aUKKUKDqFOgUoG1a3oUUoUd6hTaSVt0kcqS1HxSvZ9MfB0ay46abXijhwaj247ZJtdqFfYyR4zHhxPs1OFY6lHh9KJ4sssUri+ndeTbPn92klUURFRR2Xug3rwanBSjw0Zol6c3LA77SaR00UsHliMjkadU6BSgdahU2jaUoUd6hRy4lkxyg/qVcHhzhLHJxmqkuUe5qc8NNj3S6t/LHyeNnzyzz3SUU/sqE/Z49fmY8O/wCUjKTbSStvhIwb4sjxTU4pNryrFD93u3saXD7OCMX83L/JXaS0eqjqYdlkXMf7R00VMNOJx+SOW9909oKUDvUKlGJtQhKUnUYq2ym05fVLjocrTrhdPyg5PHFYYm0Lw9RmlnyyySvrwvC8EgCOqu2oBqAAEbbHOWOanBtSXDPotPkWfDDJHiS/g+bPc9FuWklbuptL7dEN+rk8uN4ec63dlA32goalKlEtVg9/T5MfS5Lpfnt+wAoJpsOu75aScZOMk006afYwARH7UYAARh9L6Zp3g0cIyVTl8Uvy/wDKAHfUDksv53oLqoAFCUv/2Q==';
 /* обои чатов: градиентные пресеты */
 const WALLPAPERS = {
+  night:   { name:'Ночь',     bg:'radial-gradient(80% 55% at 0% 0%,rgba(91,60,255,.55) 0%,rgba(91,60,255,0) 70%),radial-gradient(70% 50% at 100% 45%,rgba(14,165,198,.28) 0%,rgba(14,165,198,0) 70%),radial-gradient(80% 50% at 30% 110%,rgba(194,24,122,.32) 0%,rgba(194,24,122,0) 70%),#090b14' },
   sunset:  { name:'Закат',    bg:'radial-gradient(120% 90% at 20% 0%,#3d0a14 0%,rgba(61,10,20,0) 55%),radial-gradient(90% 70% at 85% 15%,#7c1024 0%,rgba(124,16,36,0) 60%),radial-gradient(120% 100% at 50% 110%,#1c0510 0%,#0b0306 70%)' },
   ember:   { name:'Угли',     bg:'radial-gradient(100% 80% at 80% 0%,#5e2005 0%,rgba(94,32,5,0) 55%),radial-gradient(90% 70% at 15% 30%,#8f2d08 0%,rgba(143,45,8,0) 60%),#170604' },
   ocean:   { name:'Глубина',  bg:'radial-gradient(110% 80% at 25% 0%,#06253f 0%,rgba(6,37,63,0) 60%),radial-gradient(90% 80% at 85% 20%,#0b4f6e 0%,rgba(11,79,110,0) 55%),#04101c' },
@@ -1751,7 +2119,7 @@ function wallpaperFor(chat){
   }
   const s = state.settings.wallpaper;
   if(s==='photo') return 'photo';
-  return WALLPAPERS[s] ? s : 'sunset';
+  return WALLPAPERS[s] ? s : 'night';
 }
 function wpBackground(key){
   if(key==='photo'){
@@ -1759,7 +2127,7 @@ function wpBackground(key){
     try{ p = localStorage.getItem('bankov.wpPhoto'); }catch(e){}
     if(p) return { photo:p };
   }
-  const w = WALLPAPERS[key] || WALLPAPERS.sunset;
+  const w = WALLPAPERS[key] || WALLPAPERS.night;
   return { css:w.bg };
 }
 function applyWallpaper(){
@@ -2930,7 +3298,7 @@ const CHECK2 = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
 
 function renderSettings(){
   const s = state.settings;
-  const accKey = ACCENTS[s.accent] ? s.accent : 'red';
+  const accKey = ACCENTS[s.accent] ? s.accent : 'night';
   const wpKey = wallpaperFor(null);
   const wpName = wpKey==='photo' ? 'Моё фото' : (WALLPAPERS[wpKey]||WALLPAPERS.sunset).name;
   const item = (icon, color, title, sub, right, act)=>
@@ -3888,7 +4256,7 @@ function openResetModal(){
   $('#mCancel').onclick = closeModal;
   $('#mOk').onclick = ()=>{
     try{ localStorage.removeItem('bankov.wpPhoto'); }catch(e){}
-    Object.assign(state.settings, { sound:true, notify:false, time24:true, accent:'blue', blur:26, wallpaper:'ocean', font:15, anims:true, enterSend:true });
+    Object.assign(state.settings, { sound:true, notify:false, time24:true, accent:'night', blur:26, wallpaper:'night', font:15, anims:true, enterSend:true });
     saveSettings(); applyLook(); renderSettings();
     closeModal(); toast('Настройки сброшены');
   };
@@ -7477,6 +7845,24 @@ openGroupChat = function(id){ const r = _ogc15(id); const c = state.chats.find(x
 
 init();
 $('#btnPhoto').onclick = openAttachSheet;
+/* ============ v15: оформление «Ночь» — кнопка «Маркет» в навигации (телефон и ПК) ============ */
+(()=>{
+  const nav = $('#bottomNav'); if(!nav || $('#bnMk15')) return;
+  const b = document.createElement('button');
+  b.type = 'button'; b.id = 'bnMk15'; b.className = 'bn-item bn-mk15'; b.title = 'Маркет подарков';
+  b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h14l-1.2 12.1a1 1 0 0 1-1 .9H7.2a1 1 0 0 1-1-.9z"/><path d="M9 10V6.5a3 3 0 0 1 6 0V10"/></svg><span>Маркет</span>';
+  b.onclick = ()=>{ if(state.user && state.profile) openMarket('shop'); };
+  const set = nav.querySelector('[data-tab=settings]');
+  set ? set.before(b) : nav.appendChild(b);
+  document.body.classList.add('noch15');
+  /* один раз переводим на «Ночь» тех, у кого стояли старые цвета по умолчанию */
+  const s = state.settings;
+  if(s && !s.noch15){
+    if(!s.accent || s.accent==='blue') s.accent = 'night';
+    if(!s.wallpaper || s.wallpaper==='tg' || s.wallpaper==='ocean') s.wallpaper = 'night';
+    s.noch15 = 1; saveSettings(); applyLook();
+  }
+})();
 </script>
 </body>
 </html>
